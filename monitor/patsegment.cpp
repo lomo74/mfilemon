@@ -190,6 +190,7 @@ IMPLEMENT_DATEPART_SEGMENT(CHour24Segment, 2, m_SystemTime.wHour)
 IMPLEMENT_DATEPART_SEGMENT(CHour12Segment, 2, (m_SystemTime.wHour <= 12) ? m_SystemTime.wHour : m_SystemTime.wHour - 12)
 IMPLEMENT_DATEPART_SEGMENT(CMinuteSegment, 2, m_SystemTime.wMinute)
 IMPLEMENT_DATEPART_SEGMENT(CSecondSegment, 2, m_SystemTime.wSecond)
+IMPLEMENT_DATEPART_SEGMENT(CMillisecondSegment, 3, m_SystemTime.wMilliseconds)
 
 /* CDayNameSegment */
 LPCWSTR CDayNameSegment::GetDatePart()

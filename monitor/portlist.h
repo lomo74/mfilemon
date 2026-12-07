@@ -51,9 +51,7 @@ private:
 	static LPCWSTR szWaitTimeoutKey;
 	static LPCWSTR szPipeDataKey;
 	static LPCWSTR szLogLevelKey;
-	static LPCWSTR szUserKey;
-	static LPCWSTR szDomainKey;
-	static LPCWSTR szPasswordKey;
+	static LPCWSTR szCredentialsKey;
 	static LPCWSTR szHideProcessKey;
 	LPPORTREC m_pFirstPortRec;
 	WCHAR m_szMonitorName[MAX_PATH + 1];

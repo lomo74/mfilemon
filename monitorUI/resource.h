@@ -36,9 +36,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #define ID_BTNBROWSE2					112
 #define ID_CBLOGLEVEL					113
 #define ID_EDTUSER						114
-#define ID_EDTDOMAIN					115
-#define ID_EDTPASSWORD					116
-#define ID_HIDEPROCESS					117
-#define ID_EDTTIMEOUT					118
+#define ID_EDTPASSWORD					115
+#define ID_HIDEPROCESS					116
+#define ID_EDTTIMEOUT					117
 
 #define IDD_ADDPORTUI					200

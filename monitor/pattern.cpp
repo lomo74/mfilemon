@@ -203,6 +203,9 @@ CPattern::CPattern(LPCWSTR szPattern, CPort* pPort, BOOL bUserCommand)
 						case L's':
 							pNewSeg = new CSecondSegment(nWidth);
 							break;
+						case L'z':
+							pNewSeg = new CMillisecondSegment(nWidth);
+							break;
 						case L't':
 							pNewSeg = new CJobTitleSegment(nWidth, m_pPort);
 							break;

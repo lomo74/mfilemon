@@ -253,7 +253,6 @@ void CPort::Initialize()
 	m_bPipeActive = FALSE;
 	InitializeCriticalSection(&m_threadData.csBuffer);
 	*m_szUser = L'\0';
-	wcscpy_s(m_szDomain, LENGTHOF(m_szDomain), L".");
 	*m_szPassword = L'\0';
 	m_hToken = NULL;
 	m_bRestrictedToken = FALSE;
@@ -284,10 +283,6 @@ void CPort::Initialize(LPPORTCONFIG pConfig)
 	m_bHideProcess = pConfig->bHideProcess;
 	wcscpy_s(m_szUser, LENGTHOF(m_szUser), pConfig->szUser);
 	Trim(m_szUser);
-	wcscpy_s(m_szDomain, LENGTHOF(m_szDomain), pConfig->szDomain);
-	Trim(m_szDomain);
-	if (!*m_szDomain)
-		wcscpy_s(m_szDomain, LENGTHOF(m_szDomain), L".");
 	wcscpy_s(m_szPassword, LENGTHOF(m_szPassword), pConfig->szPassword);
 
 	g_pLog->Info(L"Initializing port %s", m_szPortName);
@@ -299,10 +294,7 @@ void CPort::Initialize(LPPORTCONFIG pConfig)
 	g_pLog->Info(L" Wait termination:    %s", (m_bWaitTermination ? szTrue : szFalse));
 	g_pLog->Info(L" Wait timeout:        %u", m_dwWaitTimeout);
 	g_pLog->Info(L" Use pipe:            %s", (m_bPipeData ? szTrue : szFalse));
-	if (wcschr(m_szUser, L'@') != NULL)
-		g_pLog->Info(L" Run as:              %s", m_szUser);
-	else
-		g_pLog->Info(L" Run as:              %s\\%s", m_szDomain, m_szUser);
+	g_pLog->Info(L" Run as:              %s", m_szUser);
 }
 
 //-------------------------------------------------------------------------------------
@@ -972,27 +964,51 @@ DWORD CPort::Logon()
 	if (!*m_szUser)
 		return ERROR_SUCCESS;
 
-	BOOL bUNC = wcschr(m_szUser, L'@') != NULL;
+	PWCHAR pBackslash;
+	LPCWSTR szUser = NULL;
+	LPCWSTR szDomain = NULL;
+	LPWSTR szDomainPart = NULL;
+	DWORD dwErr = ERROR_SUCCESS;
 
-	if (!bUNC && !*m_szDomain)
+	BOOL bUPN = wcschr(m_szUser, L'@') != NULL;
+	pBackslash = wcschr(m_szUser, L'\\');
+
+	if (bUPN)
 	{
-		g_pLog->Error(this, L"CPort::Logon: empty domain");
-		return ERROR_BAD_ARGUMENTS;
+		szUser = m_szUser;
+		szDomain = szDomainPart = NULL;
+	}
+	else if (pBackslash)
+	{
+		szUser = pBackslash + 1;
+		szDomainPart = _wcsdup(m_szUser);
+		*(szDomainPart + (pBackslash - m_szUser)) = '\0';
+		szDomain = szDomainPart;
+	}
+	else
+	{
+		szUser = m_szUser;
+		szDomainPart = NULL;
+		szDomain = L".";
 	}
 
-	if (!GetPrimaryToken(m_szUser, bUNC ? NULL : m_szDomain, m_szPassword, &m_hToken, &m_bRestrictedToken))
+	if (GetPrimaryToken(const_cast<LPWSTR>(szUser), const_cast<LPWSTR>(szDomain), m_szPassword, &m_hToken, &m_bRestrictedToken))
 	{
-		DWORD dwErr = GetLastError();
+		m_bLogonInvalidated = FALSE;
+	}
+	else
+	{
+		dwErr = GetLastError();
 		g_pLog->Error(this, L"CPort::Logon: GetPrimaryToken failed - user = \"%s\", domain = \"%s\" (%i)",
-			m_szUser,
-			bUNC ? m_szDomain : L"<empty>",
+			szUser,
+			szDomain ? szDomain : L"<empty>",
 			dwErr);
-		return dwErr;
 	}
 
-	m_bLogonInvalidated = FALSE;
+	if (szDomainPart)
+		free(szDomainPart);
 
-	return ERROR_SUCCESS;
+	return dwErr;
 }
 
 //-------------------------------------------------------------------------------------

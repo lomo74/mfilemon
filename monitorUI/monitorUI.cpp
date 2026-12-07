@@ -55,6 +55,7 @@ Field format: %[width][.start]type\n\
     H:  hour (24 hours)\n\
     n:  minutes\n\
     s:  seconds\n\
+    z:  milliseconds\n\
     t:  print job title\n\
     T:  temp directory path\n\
     j:  print job id\n\
@@ -102,6 +103,7 @@ Formato dei campi: %[width][.start]type\n\
     H:  ora (24 ore)\n\
     n:  minuti\n\
     s:  secondi\n\
+    z:  millisecondi\n\
     t:  titolo del job stampa\n\
     T:  percorso directory temp\n\
     j:  id del job di stampa\n\
@@ -151,7 +153,7 @@ void TrimControlText(HWND hDlg, int nIDDlgItem, LPWSTR lpString, int cchMax)
 void DoBrowse(HWND hDlg, int nIDDlgItem)
 {
 	WCHAR pszDisplayName[MAX_PATH + 1] = { 0 };
-	BROWSEINFO bi = { 0 };
+	BROWSEINFOW bi = { 0 };
 	bi.hwndOwner		= hDlg;
 	bi.pidlRoot			= NULL;
 	bi.pszDisplayName	= pszDisplayName;
@@ -240,6 +242,11 @@ BOOL CheckPattern(LPCWSTR szPattern)
 			if (nPipes != 2)
 				return FALSE;
 			break;
+		case L'\\':
+			//backslashes are not valid inside a "search field"
+			if (nPipes != 0)
+				return FALSE;
+			break;
 		}
 		szPattern++;
 	}
@@ -304,12 +311,9 @@ static BOOL CALLBACK MonitorUIDlgProc(HWND hDlg, UINT uMessage, WPARAM wParam, L
 			SendMessageW(hWnd, CB_SETCURSEL, ppc->nLogLevel, 0);
 		}
 		SetDlgItemTextW(hDlg, ID_EDTUSER, ppc->szUser);
-		SetDlgItemTextW(hDlg, ID_EDTDOMAIN, ppc->szDomain);
 		SetDlgItemTextW(hDlg, ID_EDTPASSWORD, L"xxxxxxxxxxxxxxxxxxxx");
 		hControl = GetDlgItem(hDlg, ID_EDTUSER);
-		SendMessage(hControl, EM_SETLIMITTEXT, UNLEN, 0);
-		hControl = GetDlgItem(hDlg, ID_EDTDOMAIN);
-		SendMessage(hControl, EM_SETLIMITTEXT, DNLEN, 0);
+		SendMessage(hControl, EM_SETLIMITTEXT, CRED_MAX_USERNAME_LENGTH, 0);
 		bPasswordChanged = FALSE;
 		return TRUE;
 	case WM_COMMAND:
@@ -423,25 +427,9 @@ static BOOL CALLBACK MonitorUIDlgProc(HWND hDlg, UINT uMessage, WPARAM wParam, L
 				if (hWnd)
 					ppc->nLogLevel = static_cast<int>(SendMessageW(hWnd, CB_GETCURSEL, 0, 0));
 				TrimControlText(hDlg, ID_EDTUSER, ppc->szUser, LENGTHOF(ppc->szUser));
-				TrimControlText(hDlg, ID_EDTDOMAIN, ppc->szDomain, LENGTHOF(ppc->szDomain));
 				if (bPasswordChanged)
 					GetDlgItemTextW(hDlg, ID_EDTPASSWORD, ppc->szPassword, LENGTHOF(ppc->szPassword));
 
-				//check percorso di output
-				/*
-				//2009-05-14 no need to test this anymore, since we're going to
-				//create missing directories through RecursiveCreateFolder
-				if (!DirectoryExists(ppc->szOutputPath))
-				{
-#if (!defined(MFILEMONLANG) || MFILEMONLANG == 0x0409)
-					MessageBox(hDlg, L"Insert a valid output path.", szAppTitle, MB_OK);
-#else if (MFILEMONLANG == 0x0410)
-					MessageBox(hDlg, L"Inserire un percorso di output valido.", szAppTitle, MB_OK);
-#endif
-					SetFocus(GetDlgItem(hDlg, ID_EDTOUTPUTPATH));
-					return TRUE;
-				}
-				*/
 				//check nome file
 				if (*ppc->szFilePattern == L'\0')
 				{
@@ -449,17 +437,6 @@ static BOOL CALLBACK MonitorUIDlgProc(HWND hDlg, UINT uMessage, WPARAM wParam, L
 					SetFocus(GetDlgItem(hDlg, ID_EDTFILEPATTERN));
 					return TRUE;
 				}
-/*
-				else if (wcspbrk(ppc->szFilePattern, szInvalidCharacters) != NULL)
-				{
-					WCHAR szBuf[512];
-					swprintf_s(szBuf, LENGTHOF(szBuf), szMsgProvideFileName,
-						szMsgInvalidFileName, szInvalidCharacters);
-					MessageBoxW(hDlg, szBuf, szAppTitle, MB_OK);
-					SetFocus(GetDlgItem(hDlg, ID_EDTFILEPATTERN));
-					return TRUE;
-				}
-*/
 				else if (!CheckPattern(ppc->szFilePattern))
 				{
 					WCHAR szBuf[512];

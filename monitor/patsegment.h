@@ -118,6 +118,7 @@ DECLARE_DATEPART_SEGMENT(CHour24Segment)
 DECLARE_DATEPART_SEGMENT(CHour12Segment)
 DECLARE_DATEPART_SEGMENT(CMinuteSegment)
 DECLARE_DATEPART_SEGMENT(CSecondSegment)
+DECLARE_DATEPART_SEGMENT(CMillisecondSegment)
 
 /* day name segment */
 class CDayNameSegment : public CDatePartSegment

@@ -24,8 +24,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "..\common\autoclean.h"
 #include "..\common\monutils.h"
 #include <winsplp.h>
-#include <openssl\evp.h>
-#include <openssl\rand.h>
+#include <wincred.h>
+#include <wincrypt.h>
 
 CPortList* g_pPortList = NULL;
 LPCWSTR CPortList::szOutputPathKey = L"OutputPath";
@@ -37,15 +37,8 @@ LPCWSTR CPortList::szWaitTerminationKey = L"WaitTermination";
 LPCWSTR CPortList::szWaitTimeoutKey = L"WaitTimeout";
 LPCWSTR CPortList::szPipeDataKey = L"PipeData";
 LPCWSTR CPortList::szLogLevelKey = L"LogLevel";
-LPCWSTR CPortList::szUserKey = L"User";
-LPCWSTR CPortList::szDomainKey = L"Domain";
-LPCWSTR CPortList::szPasswordKey = L"Password";
+LPCWSTR CPortList::szCredentialsKey = L"Credentials";
 LPCWSTR CPortList::szHideProcessKey = L"HideProcess";
-
-static BYTE aeskey[] = {
-	0x73, 0xb6, 0x45, 0x0c, 0x24, 0xc9, 0xfe, 0x6b, 0x74, 0xf8, 0xc2, 0xbe, 0x94, 0xd4, 0xdf, 0xd4,
-	0x40, 0xd3, 0xdd, 0xdd, 0x8e, 0xa3, 0x2a, 0x56, 0x89, 0x3c, 0x75, 0xd8, 0x45, 0xb7, 0xb9, 0x34,
-};
 
 //-------------------------------------------------------------------------------------
 CPortList::CPortList(LPCWSTR szPortMonitorName, LPCWSTR szPortDesc)
@@ -54,7 +47,6 @@ CPortList::CPortList(LPCWSTR szPortMonitorName, LPCWSTR szPortDesc)
 	wcscpy_s(m_szMonitorName, LENGTHOF(m_szMonitorName), szPortMonitorName);
 	wcscpy_s(m_szPortDesc, LENGTHOF(m_szPortDesc), szPortDesc);
 	m_pFirstPortRec = NULL;
-	RAND_poll();
 }
 
 //-------------------------------------------------------------------------------------
@@ -307,7 +299,6 @@ void CPortList::RemoveFromRegistry(CPort* pPort)
 void CPortList::LoadFromRegistry()
 {
 	LPPORTCONFIG pConfig = new PORTCONFIG;
-	LPBYTE pwBlob = new BYTE[MAX_PWBLOB];
 
 #ifdef __GNUC__
 	HANDLE hKey;
@@ -411,60 +402,50 @@ void CPortList::LoadFromRegistry()
 			&cbData, g_pMonitorInit->hSpooler) != ERROR_SUCCESS)
 			pConfig->bHideProcess = TRUE;
 
-		//read User
-		cbData = sizeof(pConfig->szUser);
-		if (pReg->fpQueryValue(hKey, szUserKey, NULL, reinterpret_cast<LPBYTE>(pConfig->szUser),
-			&cbData, g_pMonitorInit->hSpooler) != ERROR_SUCCESS)
-			*pConfig->szUser = L'\0';
-		else
-			pConfig->szUser[cbData / sizeof(WCHAR)] = L'\0';
+		//read credentials
+		*pConfig->szDomain = L'\0';
+		*pConfig->szUser = L'\0';
+		*pConfig->szPassword = L'\0';
 
-		Trim(pConfig->szUser);
+		DWORD dwType = 0;
+		BYTE* pEncryptedBuffer = NULL;
+		DATA_BLOB encryptedData = { 0 };
+		DATA_BLOB decryptedData = { 0 };
+		
+		LSTATUS status = pReg->fpQueryValue(hKey, szCredentialsKey, &dwType, NULL, &cbData, g_pMonitorInit->hSpooler);
 
-		//read Domain
-		cbData = sizeof(pConfig->szDomain);
-		if (pReg->fpQueryValue(hKey, szDomainKey, NULL, reinterpret_cast<LPBYTE>(pConfig->szDomain),
-			&cbData, g_pMonitorInit->hSpooler) != ERROR_SUCCESS)
-			*pConfig->szDomain = L'\0';
-		else
-			pConfig->szDomain[cbData / sizeof(WCHAR)] = L'\0';
+		if (status != ERROR_SUCCESS || cbData == 0)
+			goto ENDDECRYPT;
 
-		Trim(pConfig->szDomain);
+		pEncryptedBuffer = (PBYTE)LocalAlloc(LMEM_ZEROINIT, cbData);
 
-		//read Password
-		cbData = MAX_PWBLOB;
-		if (pReg->fpQueryValue(hKey, szPasswordKey, NULL, reinterpret_cast<LPBYTE>(pwBlob),
-			&cbData, g_pMonitorInit->hSpooler) != ERROR_SUCCESS || cbData < 32)
-			*pConfig->szPassword = L'\0';
-		else
+		status = pReg->fpQueryValue(hKey, szCredentialsKey, &dwType, pEncryptedBuffer, &cbData, g_pMonitorInit->hSpooler);
+
+		if (status != ERROR_SUCCESS)
+			goto ENDDECRYPT;
+
+		encryptedData.pbData = pEncryptedBuffer;
+		encryptedData.cbData = cbData;
+
+		if (CryptUnprotectData(&encryptedData, NULL, NULL, NULL, NULL, 0, &decryptedData))
 		{
-			LPBYTE iv = pwBlob;
-			LPBYTE pwData = pwBlob + 16;
-			int outlen1, outlen2;
+			DWORD domLen = MAX_DOMAIN;
+			DWORD userLen = MAX_USER;
+			DWORD passLen = MAX_PASSWORD;
 
-			EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+			CredUnPackAuthenticationBufferW(0, decryptedData.pbData, decryptedData.cbData,
+				pConfig->szUser, &userLen, pConfig->szDomain, &domLen, pConfig->szPassword, &passLen);
 
-			if (ctx &&
-				EVP_DecryptInit(ctx, EVP_aes_256_cbc(), aeskey, iv) &&
-				EVP_DecryptUpdate(ctx, reinterpret_cast<LPBYTE>(pConfig->szPassword), &outlen1, pwData, cbData - 16) &&
-				EVP_DecryptFinal(ctx, reinterpret_cast<LPBYTE>(pConfig->szPassword + outlen1), &outlen2) &&
-				EVP_CIPHER_CTX_cleanup(ctx))
+			if (decryptedData.pbData)
 			{
-				int len = (static_cast<unsigned long long>(outlen1) + outlen2) / sizeof(WCHAR);
-
-				if (len == 0)
-					len = 1;
-
-				pConfig->szPassword[len - 1] = L'\0';
+				SecureZeroMemory(decryptedData.pbData, decryptedData.cbData);
+				LocalFree(decryptedData.pbData);
 			}
-			else
-			{
-				*pConfig->szPassword = L'\0';
-			}
-
-			if (ctx)
-				EVP_CIPHER_CTX_free(ctx);
 		}
+
+	ENDDECRYPT:
+		if (pEncryptedBuffer)
+			LocalFree(pEncryptedBuffer);
 
 		//close registry
 		pReg->fpCloseKey(hKey, g_pMonitorInit->hSpooler);
@@ -473,7 +454,6 @@ void CPortList::LoadFromRegistry()
 		AddMfmPort(pConfig);
 	}
 
-	delete[] pwBlob;
 	delete pConfig;
 }
 
@@ -487,7 +467,6 @@ void CPortList::SaveToRegistry()
 #endif
 	PMONITORREG pReg = g_pMonitorInit->pMonitorReg;
 	HKEY hRoot = static_cast<HKEY>(g_pMonitorInit->hckRegistryRoot);
-	LPBYTE pwBlob = new BYTE[MAX_PWBLOB];
 
 	CAutoCriticalSection acs(GetCriticalSection());
 
@@ -565,46 +544,39 @@ void CPortList::SaveToRegistry()
 			pReg->fpSetValue(hKey, szHideProcessKey, REG_DWORD, reinterpret_cast<LPBYTE>(&bHideProcess),
 				sizeof(bHideProcess), g_pMonitorInit->hSpooler);
 
-			//User
-			szBuf = _wcsdup(pPortRec->m_pPort->User());
-			pReg->fpSetValue(hKey, szUserKey, REG_SZ, reinterpret_cast<LPBYTE>(szBuf),
-				static_cast<DWORD>(wcslen(szBuf) * sizeof(WCHAR)), g_pMonitorInit->hSpooler);
-			free(szBuf);
+			//Credentials
+			ULONG authBufferSize = 0;
+			PBYTE authBuffer = NULL;
+			DATA_BLOB dataIn = { 0 };
+			DATA_BLOB dataOut = { 0 };
 
-			//Domain
-			szBuf = _wcsdup(pPortRec->m_pPort->Domain());
-			pReg->fpSetValue(hKey, szDomainKey, REG_SZ, reinterpret_cast<LPBYTE>(szBuf),
-				static_cast<DWORD>(wcslen(szBuf) * sizeof(WCHAR)), g_pMonitorInit->hSpooler);
-			free(szBuf);
+			CredPackAuthenticationBufferW(0, const_cast<LPWSTR>(pPortRec->m_pPort->User()), const_cast<LPWSTR>(pPortRec->m_pPort->Password()), NULL, &authBufferSize);
 
-			//Password
-			LPBYTE iv = pwBlob;
-			LPBYTE pData = pwBlob + 16;
+			if (authBufferSize == 0)
+				goto ENDCRYPT;
 
-			int outlen1 = 0, outlen2 = 0;
-			int len = static_cast<int>((wcslen(pPortRec->m_pPort->Password()) + 1) * sizeof(WCHAR));
+			authBuffer = (PBYTE)LocalAlloc(LMEM_ZEROINIT, authBufferSize);
 
-			RAND_bytes(iv, 16);
+			if (!authBuffer)
+				goto ENDCRYPT;
 
-			EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+			if (!CredPackAuthenticationBufferW(0, const_cast<LPWSTR>(pPortRec->m_pPort->User()), const_cast<LPWSTR>(pPortRec->m_pPort->Password()), authBuffer, &authBufferSize))
+				goto ENDCRYPT;
 
-			szBuf = _wcsdup(pPortRec->m_pPort->Password());
-			if (ctx &&
-				EVP_EncryptInit(ctx, EVP_aes_256_cbc(), aeskey, iv) &&
-				EVP_EncryptUpdate(ctx, pData, &outlen1, reinterpret_cast<LPBYTE>(szBuf), len) &&
-				EVP_EncryptFinal(ctx, pData + outlen1, &outlen2) &&
-				EVP_CIPHER_CTX_cleanup(ctx))
+			dataIn.pbData = authBuffer;
+			dataIn.cbData = authBufferSize;
+
+			if (CryptProtectData(&dataIn, L"PortMonitorCredentials", NULL, NULL, NULL, CRYPTPROTECT_LOCAL_MACHINE, &dataOut))
 			{
-				int len1 = 16 + outlen1 + outlen2;
+				pReg->fpSetValue(hKey, szCredentialsKey, REG_BINARY, dataOut.pbData, dataOut.cbData, g_pMonitorInit->hSpooler);
 
-				pReg->fpSetValue(hKey, szPasswordKey, REG_BINARY, pwBlob, len1, g_pMonitorInit->hSpooler);
+				if (dataOut.pbData)
+					LocalFree(dataOut.pbData);
 			}
-			else
-				pReg->fpSetValue(hKey, szPasswordKey, REG_BINARY, pwBlob, 0, g_pMonitorInit->hSpooler);
-			free(szBuf);
 
-			if (ctx)
-				EVP_CIPHER_CTX_free(ctx);
+		ENDCRYPT:
+			if (authBuffer)
+				LocalFree(authBuffer);
 
 			//close registry
 			pReg->fpCloseKey(hKey, g_pMonitorInit->hSpooler);
@@ -612,8 +584,6 @@ void CPortList::SaveToRegistry()
 
 		pPortRec = pPortRec->m_pNext;
 	}
-
-	delete[] pwBlob;
 
 	//let's revert to unprivileged user
 	if (hToken)

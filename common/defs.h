@@ -19,17 +19,16 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #pragma once
 
-#include <LMCons.h>
+#include <wincred.h>
 
 //maximum command line for CreateProcessW
 #define MAX_COMMAND 32768
 
 //maximum user defined command
 #define MAX_USERCOMMMAND 1024
-#define MAX_USER (UNLEN + 1)
-#define MAX_DOMAIN (DNLEN + 1)
-#define MAX_PWBLOB ((PWLEN + 1 * sizeof(WCHAR)) + 32)
-#define MAX_PASSWORD (PWLEN + 1)
+#define MAX_USER (CRED_MAX_USERNAME_LENGTH + 1)
+#define MAX_DOMAIN (CRED_MAX_STRING_LENGTH + 1)
+#define MAX_PASSWORD (CRED_MAX_STRING_LENGTH + 1)
 
 extern LPCWSTR szMonitorName;
 extern LPCWSTR szDescription;

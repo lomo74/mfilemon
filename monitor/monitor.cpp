@@ -19,11 +19,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "stdafx.h"
 #include "monitor.h"
-#include "pattern.h"
 #include "portlist.h"
 #include "log.h"
 #include "..\common\autoclean.h"
-#include "..\common\monutils.h"
 #include "..\common\config.h"
 #include "..\common\defs.h"
 #include <VersionHelpers.h>
@@ -387,7 +385,6 @@ DWORD WINAPI MfmXcvDataPort(HANDLE hXcv, LPCWSTR pszDataName, PBYTE pInputData,
 			ppc->bHideProcess = pXCVDATA->pPort->HideProcess();
 			ppc->nLogLevel = g_pLog->GetLogLevel();
 			wcscpy_s(ppc->szUser, LENGTHOF(ppc->szUser), pXCVDATA->pPort->User());
-			wcscpy_s(ppc->szDomain, LENGTHOF(ppc->szDomain), pXCVDATA->pPort->Domain());
 			wcscpy_s(ppc->szPassword, LENGTHOF(ppc->szPassword), pXCVDATA->pPort->Password());
 			g_pLog->Debug(L"MfmXcvDataPort returning ERROR_SUCCESS");
 			return ERROR_SUCCESS;

@@ -6,4 +6,5 @@
 /x64_gcc/
 *.sdf
 *.suo
+*.aps
 mfilemon.7z

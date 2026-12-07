@@ -19,7 +19,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #pragma once
 
-#include <LMCons.h>
 #include "pattern.h"
 #include "..\common\config.h"
 #include "..\common\defs.h"
@@ -68,7 +67,6 @@ public:
 	LPCWSTR Path() const { return m_szParent; }
 	LPCWSTR Bin() const;
 	LPCWSTR User() const { return m_szUser; }
-	LPCWSTR Domain() const { return m_szDomain; }
 	LPCWSTR Password() const { return m_szPassword; }
 
 private:
@@ -98,7 +96,6 @@ private:
 	CPattern* m_pPattern;
 	CPattern* m_pUserCommand;
 	BOOL m_bOverwrite;
-//	WCHAR m_szUserCommand[MAXUSERCOMMMAND];
 	BOOL m_bWaitTermination;
 	DWORD m_dwWaitTimeout;
 	BOOL m_bPipeData;
@@ -107,14 +104,12 @@ private:
 	WCHAR m_szFileName[MAX_PATH + 1];
 	HANDLE m_hFile;
 	PROCESS_INFORMATION m_procInfo;
-//	LPWSTR m_szCommandLine;
 	DWORD m_nJobId;
 	JOB_INFO_2W* m_pJobInfo2;
 	DWORD m_cbJobInfo2;
 	BOOL m_bJobIsLocal;
 	WCHAR m_szParent[MAX_PATH + 1];
 	WCHAR m_szUser[MAX_USER];
-	WCHAR m_szDomain[MAX_DOMAIN];
 	WCHAR m_szPassword[MAX_PASSWORD];
 	HANDLE m_hToken;
 	BOOL m_bRestrictedToken;
